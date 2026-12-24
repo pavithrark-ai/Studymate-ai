@@ -1,95 +1,202 @@
 
-import gradio as gr
+import streamlit as st
 
-def create_plan(subjects, hours):
-    try:
-        entries = []
+st.set_page_config(
+    page_title="StudyMate AI",
+    page_icon="📚",
+    layout="wide"
+)
 
-        for line in subjects.strip().split("\n"):
-            if not line.strip():
-                continue
+st.title("📚 StudyMate AI")
+st.subheader("Your personal smart study companion")
+st.write("Plan smarter. Track progress. Stay ahead of deadlines.")
 
-            name, days, topics = line.split(",")
-            days = int(days.strip())
-            topics = int(topics.strip())
+st.divider()
 
-            if days < 1 or topics < 0 or not name.strip():
-                return "Please check your subject details."
+st.header("🚨 Deadline Rescue")
 
-            score = topics / days
-            entries.append((name.strip(), days, topics, score))
+st.write(
+    "Enter one subject per line using this format:"
+)
+st.code(
+    "Mathematics, 5, 10, 3\n"
+    "Science, 8, 12, 4\n"
+    "English, 3, 6, 2"
+)
 
-        if not entries:
-            return "Please enter your subjects first."
+st.caption(
+    "Format: Subject, days left, total topics, completed topics"
+)
 
-        entries.sort(key=lambda x: x[3], reverse=True)
-        total = sum(x[3] for x in entries)
+subject_text = st.text_area(
+    "Your subjects",
+    placeholder="Mathematics, 5, 10, 3\nScience, 8, 12, 4",
+    height=140
+)
 
-        result = "# 🚨 Your Deadline Rescue Report\n\n"
-        result += "### 📌 Subject Priority Ranking\n\n"
-        result += "| Rank | Subject | Days left | Topics left |\n"
-        result += "|---|---|---:|---:|\n"
+hours = st.slider(
+    "Available study hours per day",
+    min_value=1.0,
+    max_value=8.0,
+    value=2.0,
+    step=0.5
+)
 
-        for i, (name, days, topics, score) in enumerate(entries, 1):
-            result += f"| {i} | {name} | {days} | {topics} |\n"
+if st.button("✨ Generate My Study Plan", type="primary"):
 
-        result += f"\n### 📅 Your Daily Study Schedule\n\n"
-        result += f"Available time: **{hours} hours**\n\n"
+    subjects = []
+    errors = []
 
-        for name, days, topics, score in entries:
-            allocated = hours * score / total if total else 0
-            result += f"- **{name}:** {allocated:.1f} hours\n"
+    for line_number, line in enumerate(
+        subject_text.strip().splitlines(), start=1
+    ):
+        if not line.strip():
+            continue
 
-        result += "\n### 💡 Smart Study Tips\n\n"
-        result += "- Start with your highest-priority subject.\n"
-        result += "- Take short breaks between study sessions.\n"
-        result += "- Review completed topics regularly.\n"
-        result += "- Update your remaining topics as you progress.\n"
+        parts = [part.strip() for part in line.split(",")]
 
-        result += "\n*Priority is calculated using topics remaining divided by days left.*"
+        if len(parts) != 4:
+            errors.append(
+                f"Line {line_number}: Enter all four values."
+            )
+            continue
 
-        return result
+        name = parts[0]
 
-    except:
-        return "Invalid format. Example:\nMathematics, 5, 8\nScience, 10, 6"
+        try:
+            days = int(parts[1])
+            total = int(parts[2])
+            completed = int(parts[3])
+        except ValueError:
+            errors.append(
+                f"Line {line_number}: Days and topics must be numbers."
+            )
+            continue
 
-with gr.Blocks(theme=gr.themes.Soft(), title="StudyMate AI") as app:
+        if not name:
+            errors.append(f"Line {line_number}: Subject name is missing.")
+        elif days < 1 or total < 1:
+            errors.append(
+                f"Line {line_number}: Days and total topics must be positive."
+            )
+        elif completed < 0 or completed > total:
+            errors.append(
+                f"Line {line_number}: Completed topics must be between 0 and total topics."
+            )
+        else:
+            remaining = total - completed
+            score = remaining / days
 
-    gr.Markdown("""
-    # 📚 StudyMate AI
-    ### Your personal smart study companion
-    Plan smarter. Manage deadlines. Study with confidence.
-    """)
+            subjects.append({
+                "name": name,
+                "days": days,
+                "total": total,
+                "completed": completed,
+                "remaining": remaining,
+                "score": score
+            })
 
-    gr.Markdown("## 🚨 Deadline Rescue")
+    if errors:
+        for error in errors:
+            st.error(error)
 
-    subjects = gr.Textbox(
-        label="Enter your subjects",
-        placeholder="Mathematics, 5, 8\nScience, 10, 6\nEnglish, 3, 4",
-        lines=5
-    )
+    elif not subjects:
+        st.warning("Please enter at least one subject.")
 
-    hours = gr.Slider(
-        minimum=1,
-        maximum=8,
-        value=2,
-        step=1,
-        label="Available study hours per day"
-    )
+    else:
+        subjects.sort(
+            key=lambda subject: subject["score"],
+            reverse=True
+        )
 
-    generate = gr.Button("✨ Generate My Study Plan", variant="primary")
+        total_score = sum(
+            subject["score"] for subject in subjects
+        )
 
-    output = gr.Markdown(label="Your Study Plan")
+        st.success("Your study plan is ready!")
 
-    generate.click(
-        fn=create_plan,
-        inputs=[subjects, hours],
-        outputs=output
-    )
+        st.header("📊 Your Progress")
 
-    gr.Markdown("""
-    ---
-    Made with ❤️ for students.
-    """)
+        completed_all = sum(
+            subject["completed"] for subject in subjects
+        )
 
-app.launch(share=True)
+        total_all = sum(
+            subject["total"] for subject in subjects
+        )
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Subjects", len(subjects))
+        col2.metric("Topics completed", completed_all)
+        col3.metric("Topics remaining", total_all - completed_all)
+
+        overall_progress = completed_all / total_all
+
+        st.progress(overall_progress)
+        st.write(
+            f"Overall progress: {overall_progress * 100:.1f}%"
+        )
+
+        st.divider()
+
+        st.header("📌 Subject Priority Ranking")
+
+        for rank, subject in enumerate(subjects, start=1):
+            st.subheader(
+                f"{rank}. {subject['name']}"
+            )
+
+            st.write(
+                f"Days left: {subject['days']} | "
+                f"Completed: {subject['completed']} | "
+                f"Remaining: {subject['remaining']}"
+            )
+
+            progress = (
+                subject["completed"] / subject["total"]
+            )
+
+            st.progress(progress)
+
+            st.caption(
+                f"Progress: {progress * 100:.1f}%"
+            )
+
+        st.divider()
+
+        st.header("📅 Your Daily Study Schedule")
+
+        st.write(f"Available time: **{hours} hours per day**")
+
+        if total_score == 0:
+            st.success("Congratulations! All topics are completed.")
+        else:
+            for subject in subjects:
+                allocated = (
+                    hours * subject["score"] / total_score
+                )
+
+                st.write(
+                    f"**{subject['name']}** — "
+                    f"{allocated:.2f} hours per day"
+                )
+
+        st.divider()
+
+        st.header("💡 Smart Study Tips")
+
+        st.write("- Start with the highest-priority subject.")
+        st.write("- Break large topics into smaller tasks.")
+        st.write("- Take short breaks between study sessions.")
+        st.write("- Update completed topics regularly.")
+        st.write("- Review previously studied topics.")
+
+        st.caption(
+            "Priority is calculated using remaining topics "
+            "divided by days left. The schedule is a suggested "
+            "allocation, not a guaranteed exam plan."
+        )
+
+st.divider()
+st.caption("Made with ❤️ for students | StudyMate AI")
